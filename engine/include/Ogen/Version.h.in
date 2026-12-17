@@ -7,5 +7,5 @@
 #define OGEN_VERSION_PATCH @PROJECT_VERSION_PATCH@
 #define OGEN_VERSION_STRING "@PROJECT_VERSION@"
 
-// Single comparable number: major * 10000 + minor * 100 + patch (1.1.0 -> 10100).
+// Single comparable number: major * 10000 + minor * 100 + patch (2.0.0 -> 20000).
 #define OGEN_VERSION (OGEN_VERSION_MAJOR * 10000 + OGEN_VERSION_MINOR * 100 + OGEN_VERSION_PATCH)

@@ -1,0 +1,17 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index dd49c17..9c0ddc6 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -53,6 +53,12 @@ if(BLACKBOX_BUILD_TESTS)
+   add_subdirectory(tests)
+ endif()
+ 
++# CEA-Kinematics (https://github.com/seekumuran/cea-kinematics): optional robotics extension, mounted from a separate checkout.
++# Configure with -DCEA_KINEMATICS_DIR=<path to that checkout>. It must come after tests/ because its tests use blackbox_add_test().
++if(CEA_KINEMATICS_DIR)
++  add_subdirectory("${CEA_KINEMATICS_DIR}/software" CEA-Kinematics-SWE)
++endif()
++
+ if(BLACKBOX_BUILD_BENCHMARKS)
+   add_subdirectory(bench)
+ endif()

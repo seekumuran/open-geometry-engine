@@ -1,0 +1,9 @@
+CEA-Kinematics
+Copyright 2026 CloudCaisson authors
+
+This product includes software developed by the CloudCaisson authors.
+The software in software/ is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The Apache License covers ONLY the original software in software/ and the repository tooling
+around it. It does NOT cover the prototype photographs and video in hardware/ (All Rights Reserved)
+or the CC0 simulation models there (see LICENSING.md). Third-party components are listed in THIRD_PARTY_NOTICES.md.

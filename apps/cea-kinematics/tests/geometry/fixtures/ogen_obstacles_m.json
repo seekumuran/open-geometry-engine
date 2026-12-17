@@ -1,0 +1,11 @@
+{
+  "format": "ogen-cad",
+  "version": 1,
+  "unit": "m",
+  "parameters": [{"name": "w", "expression": "4"}],
+  "features": [
+    {"id": 1, "type": "box", "name": "wall", "values": {"x": "w", "y": "0.5", "z": "3"}, "position": [2, -3, 0], "op": "new"},
+    {"id": 2, "type": "cylinder", "name": "pillar", "values": {"radius": "0.4", "height": "2.5"}, "position": [-3, 2, 0], "direction": [0, 0, 1], "op": "new"}
+  ],
+  "nextId": 3
+}

@@ -1,3 +1,24 @@
+# OGEN 2.0.0 release notes
+
+## New in 2.0.0
+
+**CEA-Kinematics (`apps/cea-kinematics`)** is now part of the OGEN tree: the robotics workspace
+(virtual rover and quadcopter, LiDAR / GPS / IMU models, fault injection, `.cear` recording and
+playback, an Intelligence panel and the browser-based CEA-Kinematics Studio). Its geometry
+integration (milestone 6) uses OGEN through the optional PAI process adapter.
+
+- Imported as source from the standalone project; see `apps/cea-kinematics/README.md` and
+  `apps/cea-kinematics/RELEASE_NOTES.md` (its own version, 0.1.0).
+- **Not wired into the OGEN CMake build.** It is an extension of CloudCaisson and builds only inside
+  a CloudCaisson checkout (`apps/cea-kinematics/docs/CLOUDCAISSON_INTEGRATION.md`). Building OGEN
+  does not build it and does not need it.
+- Simulation only: nothing has been validated against physical hardware. Verified on Windows 11
+  with LLVM-MinGW only; local use only (no TLS).
+- Version bump 1.1.0 -> 2.0.0 (`Ogen/Version.h`: 20000). No OGEN engine API change is part of this
+  import.
+
+---
+
 # OGEN 1.1.0 release notes
 
 **OGEN (Open Geometry Engine)** is the new name of PHISIKS. 1.1.0 is the first release under it; code

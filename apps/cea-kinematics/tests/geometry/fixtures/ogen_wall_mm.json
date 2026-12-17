@@ -1,0 +1,10 @@
+{
+  "format": "ogen-cad",
+  "version": 1,
+  "unit": "mm",
+  "parameters": [{"name": "w", "expression": "4000"}],
+  "features": [
+    {"id": 1, "type": "box", "name": "wall", "values": {"x": "w", "y": "500", "z": "3000"}, "position": [2000, -3000, 0], "op": "new"}
+  ],
+  "nextId": 2
+}

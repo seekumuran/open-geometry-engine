@@ -25,7 +25,7 @@
 # Dependencies: vendor/ (python tools/fetch_deps.py downloads the portable ones; see docs/BUILD.md).
 
 cmake_minimum_required(VERSION 3.25)
-project(OGEN VERSION 1.1.0 LANGUAGES C CXX)
+project(OGEN VERSION 2.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -487,6 +487,12 @@ add_executable(OgenSamples ${OGEN_ROOT}/examples/samples/src/main.cpp)
 target_link_libraries(OgenSamples PRIVATE OgenSampleScenes)
 ogen_executable(OgenSamples)
 set_target_properties(OgenSamples PROPERTIES FOLDER Examples)
+
+# CEA Kinematics build-and-showcase director (examples/cea_kinematics; opt-in, not installed)
+option(OGEN_BUILD_CEA_KINEMATICS "Build the CEA Kinematics video director (examples/cea_kinematics)" OFF)
+if(OGEN_BUILD_CEA_KINEMATICS)
+    include(${OGEN_ROOT}/examples/cea_kinematics/cea.cmake)
+endif()
 
 # ---------------------------------------------------------------------------------------------
 # Runtime verification harness (tests/runtime): the editor, the samples and the showcases in the

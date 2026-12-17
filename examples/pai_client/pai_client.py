@@ -6,6 +6,7 @@ itself, so no port is opened and nothing but this process can talk to it. Standa
 
     python pai_client.py --exe Build/bin/Release/Ogen.exe            # demo session
     python pai_client.py --exe ... --check                               # protocol / permission checks (ctest PaiProtocol)
+    python pai_client.py --exe ... --show --pace 0.6 [--refusal]         # demo in a visible editor window, paced for recording
 
 Use PaiClient in your own tool (an agent's tool layer, a script, a test):
 
@@ -35,10 +36,12 @@ class PaiClient:
     """One editor process, one PAI session. Permissions are fixed when the editor starts."""
 
     default_args = ()
+    hidden = True   # --show: a visible editor window (recording, demos)
+    pace = 0.0      # --pace: seconds to wait before each call, so a viewer can follow the editor
 
     def __init__(self, exe, write=False, simulate=False, extra_args=(), timeout=60.0):
         exe = os.path.abspath(exe)
-        args = [exe, "--pai", "--hidden"]
+        args = [exe, "--pai"] + (["--hidden"] if self.hidden else [])
         if write:
             args.append("--pai-write")
         if simulate:
@@ -75,6 +78,8 @@ class PaiClient:
 
     def call(self, method, **params):
         """The result, or PaiError."""
+        if self.pace > 0:
+            time.sleep(self.pace)
         response = self.request(method, **params)
         if "error" in response:
             raise PaiError(response["error"]["code"], response["error"]["message"])
@@ -108,7 +113,7 @@ def wait_steps(pai, timeout=30.0):
     raise RuntimeError("sim.step did not finish")
 
 
-def demo(exe):
+def demo(exe, hold=0.0, refusal=False):
     with PaiClient(exe, write=True, simulate=True) as pai:
         hello = pai.call("initialize", client="pai_client.py")
         print(f"connected: {hello['engine']} {hello['engineVersion']}, {hello['protocol']} {hello['protocolVersion']}, permissions {hello['permissions']}")
@@ -127,6 +132,21 @@ def demo(exe):
         pai.call("sim.stop")
         print("stopped: box back at", pai.call("scene.get", id=box["id"])["transform"]["position"])
         print("undo:", pai.call("history.undo")["undone"], "- entities now", pai.call("scene.list")["total"])
+        if hold > 0:
+            time.sleep(hold)   # keep the window up for the last shot
+    if refusal:
+        # Permissions are fixed by the command line: a read-only session cannot edit, whatever it asks.
+        with PaiClient(exe) as pai:
+            hello = pai.call("initialize", client="pai_client.py")
+            print(f"read-only session: permissions {hello['permissions']}")
+            try:
+                pai.call("scene.create", name="PAI box", position=[0, 4, 0])
+                print("scene.create was accepted (unexpected)")
+                return 1
+            except PaiError as e:
+                print(f"scene.create refused: {e}")
+            if hold > 0:
+                time.sleep(hold)
 
 
 def check(exe):
@@ -263,12 +283,21 @@ def main():
     parser.add_argument("--exe", required=True, help="path to the OGEN editor executable")
     parser.add_argument("--check", action="store_true", help="run the protocol / permission checks")
     parser.add_argument("--gl41", action="store_true", help="start the editor on the OpenGL 4.1 tier")
+    parser.add_argument("--show", action="store_true", help="demo: open a visible editor window (default: --hidden)")
+    parser.add_argument("--pace", type=float, default=0.0, metavar="SECONDS", help="demo: wait this long before each call")
+    parser.add_argument("--hold", type=float, default=None, metavar="SECONDS", help="demo: keep the window open this long at the end (default 3 with --show)")
+    parser.add_argument("--refusal", action="store_true", help="demo: then show a read-only session refusing an edit")
     args = parser.parse_args()
     if args.gl41:
         PaiClient.default_args = ("--gl41",)
+    if args.check and (args.show or args.pace or args.refusal):
+        sys.exit("--show / --pace / --refusal are for the demo, not --check")
+    PaiClient.hidden = not args.show
+    PaiClient.pace = max(0.0, args.pace)
+    hold = args.hold if args.hold is not None else (3.0 if args.show else 0.0)
     if not os.path.isfile(args.exe):
         sys.exit(f"no editor at {args.exe}")
-    sys.exit(check(args.exe) if args.check else demo(args.exe) or 0)
+    sys.exit(check(args.exe) if args.check else demo(args.exe, hold, args.refusal) or 0)
 
 
 if __name__ == "__main__":

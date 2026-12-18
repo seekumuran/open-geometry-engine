@@ -669,7 +669,7 @@ install(FILES ${OGEN_ROOT}/LICENSE ${OGEN_ROOT}/THIRD_PARTY_NOTICES.md ${OGEN_RO
 
 # ---------------------------------------------------------------------------------------------
 # SDK (install component "sdk", archive "...-sdk"): headers, static libraries and a CMake package.
-#   find_package(OGEN 1.1 CONFIG REQUIRED)        # or find_package(OGEN ...)
+#   find_package(OGEN 2.0 CONFIG REQUIRED)        # or find_package(OGEN ...)
 #   target_link_libraries(MyApp PRIVATE Ogen::Core)      # engine
 #   target_link_libraries(MyApp PRIVATE Ogen::Editor)    # + the editor (Editor.h, EditorApp.h)
 # Layout: include/ (Ogen/, OgenEditor/, glm/, entt/, imgui/), lib/ (static libraries, plus the

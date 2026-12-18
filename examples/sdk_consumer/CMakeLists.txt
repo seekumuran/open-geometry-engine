@@ -9,7 +9,7 @@ project(OgenSdkConsumer LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(OGEN 1.1 CONFIG REQUIRED)
+find_package(OGEN 2.0 CONFIG REQUIRED)
 message(STATUS "OGEN ${OGEN_VERSION} (${OGEN_PHYSICS_BACKEND} physics) from ${OGEN_ROOT_DIR}")
 
 add_executable(sdk_consumer main.cpp)

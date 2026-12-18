@@ -81,7 +81,7 @@ file(WRITE ${WORK}/compat_src/CMakeLists.txt [=[
 cmake_minimum_required(VERSION 3.25)
 project(PhisiksCompatConsumer LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
-find_package(PHISIKS 1.1 CONFIG REQUIRED)
+find_package(PHISIKS 2.0 CONFIG REQUIRED)
 add_executable(compat_consumer main.cpp)
 target_link_libraries(compat_consumer PRIVATE Phisiks::Core Phisiks::Cad)
 phisiks_copy_runtime(compat_consumer)

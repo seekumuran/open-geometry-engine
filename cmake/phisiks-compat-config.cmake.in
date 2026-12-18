@@ -1,6 +1,6 @@
 # Deprecated package name. OGEN (Open Geometry Engine) was called PHISIKS before 1.1.0.
 #
-#   find_package(PHISIKS 1.1 CONFIG REQUIRED)    # still works: loads the OGEN package and adds
+#   find_package(PHISIKS 2.0 CONFIG REQUIRED)    # still works: loads the OGEN package and adds
 #   target_link_libraries(MyApp PRIVATE Phisiks::Editor)   # Phisiks::Core / Cad / Editor / PAI aliases
 #
 # New code: find_package(OGEN) and Ogen::Core / Ogen::Cad / Ogen::Editor / Ogen::PAI (SDK.md).

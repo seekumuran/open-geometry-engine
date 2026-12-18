@@ -1,6 +1,6 @@
 # OGEN SDK package (installed by the OGEN build: component "sdk").
 #
-#   find_package(OGEN 1.1 CONFIG REQUIRED)
+#   find_package(OGEN 2.0 CONFIG REQUIRED)
 #   target_link_libraries(MyApp PRIVATE Ogen::Core)     # engine
 #   target_link_libraries(MyApp PRIVATE Ogen::Editor)   # engine + editor
 #   target_link_libraries(MyApp PRIVATE Ogen::Cad)      # CAD sketches, documents, geometry kernel only

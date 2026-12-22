@@ -558,6 +558,42 @@ namespace Ogen::SceneSerializer {
         }
 
         // Scene files: parse + validate (version, structure, parent indices, ids).
+        std::vector<int> ValidateParentGraph(const json& list) {
+            std::vector<int> parents(list.size(), -1);
+            for (size_t i = 0; i < list.size(); ++i) {
+                const json& entity = list[i];
+                if (!entity.contains("parent")) continue;
+                const json& value = entity.at("parent");
+                if (!value.is_number_integer())
+                    throw std::runtime_error("entity " + std::to_string(i) + " parent must be an integer index");
+                const int parent = value.get<int>();
+                if (parent < -1 || (parent >= 0 && (size_t(parent) >= list.size() || size_t(parent) == i)))
+                    throw std::runtime_error("entity " + std::to_string(i) + " has an invalid parent index");
+                parents[i] = parent;
+            }
+
+            // Each entity has at most one parent, so a three-state walk detects every cycle
+            // in O(n) time without recursion (hostile files cannot exhaust the call stack).
+            std::vector<uint8_t> state(list.size(), 0);
+            std::vector<size_t> path;
+            for (size_t start = 0; start < list.size(); ++start) {
+                if (state[start] != 0) continue;
+                path.clear();
+                size_t current = start;
+                for (;;) {
+                    if (state[current] == 2) break;
+                    if (state[current] == 1)
+                        throw std::runtime_error("scene hierarchy contains a parent cycle at entity " + std::to_string(current));
+                    state[current] = 1;
+                    path.push_back(current);
+                    if (parents[current] < 0) break;
+                    current = size_t(parents[current]);
+                }
+                for (size_t node : path) state[node] = 2;
+            }
+            return parents;
+        }
+
         json ParseScene(const std::string& text) {
             json root = json::parse(text);
             const std::string format = root.is_object() ? root.value("format", std::string()) : std::string();
@@ -568,13 +604,12 @@ namespace Ogen::SceneSerializer {
                 throw std::runtime_error("unsupported ogen-scene version " + std::to_string(version) + " (this build reads 1.." + std::to_string(FORMAT_VERSION) + ")");
             const json& list = root["entities"];
             std::set<uint64_t> guids;
-            for (size_t i = 0; i < list.size(); ++i) {
-                const json& j = list[i];
-                CheckEntity(j);
-                const int parent = j.value("parent", -1);
-                if (parent >= 0 && (size_t(parent) >= list.size() || size_t(parent) == i)) throw std::runtime_error("entity " + std::to_string(i) + " has an invalid parent index");
-                if (const uint64_t g = GuidFrom(j); g && !guids.insert(g).second) throw std::runtime_error("duplicate entity id " + GuidText(g));
+            for (const json& entity : list) {
+                CheckEntity(entity);
+                if (const uint64_t g = GuidFrom(entity); g && !guids.insert(g).second)
+                    throw std::runtime_error("duplicate entity id " + GuidText(g));
             }
+            ValidateParentGraph(list);
             if (root.contains("materials") && !root["materials"].is_object()) throw std::runtime_error("materials must be an object");
             return root;
         }
@@ -615,11 +650,24 @@ namespace Ogen::SceneSerializer {
     bool FromJson(Scene& scene, const std::string& text, std::string* error) {
         json root;
         if (!Guarded(error, "invalid scene (nothing was changed): ", [&] { root = ParseScene(text); })) return false;
-        // Dry run of every component value on a scratch scene: catches type errors inside values.
+        // Dry run every component and hierarchy operation on a scratch scene. This keeps
+        // malformed parent graphs from reaching the live scene mutation phase.
         {
             Scene scratch("validate");
             if (!Guarded(error, "invalid scene (nothing was changed): ", [&] {
-                for (const json& j : root["entities"]) ApplyEntity(scratch.CreateEntity(), j);
+                const json& list = root["entities"];
+                const std::vector<int> parents = ValidateParentGraph(list);
+                std::vector<Entity> entities;
+                entities.reserve(list.size());
+                for (const json& j : list) {
+                    Entity entity = scratch.CreateEntity();
+                    ApplyEntity(entity, j);
+                    entities.push_back(entity);
+                }
+                for (size_t i = 0; i < parents.size(); ++i) {
+                    if (parents[i] >= 0 && !entities[i].SetParent(entities[size_t(parents[i])], false))
+                        throw std::runtime_error("could not apply parent relationship for entity " + std::to_string(i));
+                }
             })) return false;
         }
         RegisterMaterials(root);
@@ -633,9 +681,12 @@ namespace Ogen::SceneSerializer {
             ApplyEntity(e, j);
             created.push_back(e);
         }
-        for (size_t i = 0; i < list.size(); ++i) {
-            const int parent = list[i].value("parent", -1);
-            if (parent >= 0) created[i].SetParent(created[size_t(parent)], false);
+        const std::vector<int> parents = ValidateParentGraph(list);
+        for (size_t i = 0; i < parents.size(); ++i) {
+            if (parents[i] >= 0 && !created[i].SetParent(created[size_t(parents[i])], false)) {
+                if (error) *error = "invalid scene (nothing was changed): could not apply validated parent relationship";
+                return false;
+            }
         }
         return true;
     }

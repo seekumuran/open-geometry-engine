@@ -26,7 +26,7 @@
 // resource budgets, so a scene written by this build is always within the loader's limits.
 //
 // Not stored: C++ callbacks (Health::onDeath, Interactable::onInteract). UnsavedComponents() lists
-// the ones a scene holds, so a caller can warn before a save drops them; Save itself never refuses.
+// the ones a scene holds, so a caller can warn before a save drops them.
 
 #include <cstddef>
 #include <cstdint>

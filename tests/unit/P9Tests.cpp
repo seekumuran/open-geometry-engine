@@ -132,6 +132,26 @@ TEST_CASE("Skinning: bind pose is exact; dual quaternions keep the twisted volum
     RadiusRange(dualQuat, prim.vertices, unused0, unused1);
 }
 
+TEST_CASE("glTF: malformed accessor ranges and excessive counts are rejected") {
+    const std::string negativeOffset = R"({"asset":{"version":"2.0"},
+        "buffers":[{"byteLength":12,"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAA"}],
+        "bufferViews":[{"buffer":0,"byteOffset":-1,"byteLength":12}],
+        "accessors":[{"bufferView":0,"componentType":5126,"count":1,"type":"VEC3"}],
+        "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"nodes":[{"mesh":0}]})";
+    Animation::Model model;
+    std::string error;
+    CHECK(!Animation::ParseGltf(std::vector<uint8_t>(negativeOffset.begin(), negativeOffset.end()), "", model, &error));
+    CHECK(!error.empty());
+
+    const std::string excessiveCount = R"({"asset":{"version":"2.0"},
+        "buffers":[{"byteLength":12,"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAA"}],
+        "bufferViews":[{"buffer":0,"byteLength":12}],
+        "accessors":[{"bufferView":0,"componentType":5126,"count":2147483647,"type":"VEC3"}],
+        "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"nodes":[{"mesh":0}]})";
+    CHECK(!Animation::ParseGltf(std::vector<uint8_t>(excessiveCount.begin(), excessiveCount.end()), "", model, &error));
+    CHECK(!error.empty());
+}
+
 TEST_CASE("glTF: .gltf JSON with a base64 buffer, STEP and CUBICSPLINE sampling") {
     // one triangle + node translation keys (STEP) at t = 0, 1: (0,0,0) then (1,2,3)
     // buffer: 3 positions (36 B) + 2 times (8 B) + 2 translations (24 B) = 68 B

@@ -179,6 +179,7 @@ namespace Ogen::Animation {
         }
 
         bool DecodeImage(Context& c, const std::vector<uint8_t>& bytes, Image& out) {
+            out = {};
             constexpr uint64_t MAX_IMAGE_PIXELS = 16u * 1024u * 1024u;
             if (bytes.empty() || bytes.size() > size_t(std::numeric_limits<int>::max()))
                 return Fail(c, "image data exceeds the supported size");

@@ -193,6 +193,35 @@ TEST_CASE("SceneSerializer: entity and material budgets are enforced before scen
     CHECK(scene.EntityCount() == 1 && scene.FindByGuid(survivorGuid) == survivor);
 }
 
+TEST_CASE("SceneSerializer: component instance budget is enforced") {
+    Scene scene("Keep");
+    Entity survivor = scene.CreateEntity("Survivor");
+    const uint64_t survivorGuid = survivor.GetGuid();
+    const std::vector<std::string> keys = {
+        "meshRenderer", "light", "camera", "collider", "rigidbody", "joint",
+        "audioSource", "forceField", "particleSystem", "softBody", "script",
+        "navigationSurface", "navAgent", "terrain", "foliageScatter", "decal",
+        "trail", "beam", "orbitPath", "skinnedModel", "cameraPath", "health",
+        "interactable", "cadModel"
+    };
+    std::string document = R"({"format":"ogen-scene","version":2,"entities":[)";
+    const size_t entityCount = SceneSerializer::MAX_SCENE_COMPONENTS / keys.size() + 1;
+    for (size_t i = 0; i < entityCount; ++i) {
+        if (i) document += ',';
+        document += "{";
+        for (size_t k = 0; k < keys.size(); ++k) {
+            if (k) document += ',';
+            document += "\"" + keys[k] + "\":{}";
+        }
+        document += "}";
+    }
+    document += "]}";
+    std::string error;
+    CHECK(!SceneSerializer::FromJson(scene, document, &error));
+    CHECK(error.find("components") != std::string::npos);
+    CHECK(scene.EntityCount() == 1 && scene.FindByGuid(survivorGuid) == survivor);
+}
+
 TEST_CASE("SceneSerializer: cyclic parent graphs are rejected without changing the open scene") {
     Scene scene("Keep");
     Entity survivor = scene.CreateEntity("Survivor");

@@ -602,7 +602,7 @@ namespace Ogen::SceneSerializer {
             for (char c : text) {
                 if (inString) {
                     if (escaped) escaped = false;
-                    else if (c == '\\\\') escaped = true;
+                    else if (c == '\\') escaped = true;
                     else if (c == '"') inString = false;
                     continue;
                 }

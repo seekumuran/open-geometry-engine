@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <limits>
 #include <mutex>
 #include <sstream>
 #include <tuple>
@@ -28,6 +29,9 @@ namespace Ogen::Assets {
     namespace fs = std::filesystem;
 
     namespace {
+        constexpr size_t MAX_ASSET_FILE_BYTES = 256u * 1024u * 1024u;
+        constexpr uint64_t MAX_IMAGE_PIXELS = 16u * 1024u * 1024u;
+
         struct Job {
             Ticket ticket;
             std::string path;
@@ -56,12 +60,15 @@ namespace Ogen::Assets {
         fs::path ExecutableDirectory() { return Platform::Paths::ExecutableDirectory(); }
 
         bool DecodeImage(const std::vector<uint8_t>& bytes, Image& out) {
+            if (bytes.empty() || bytes.size() > size_t(std::numeric_limits<int>::max())) return false;
             int w = 0, h = 0, channels = 0;
+            if (!stbi_info_from_memory(bytes.data(), int(bytes.size()), &w, &h, &channels) ||
+                w <= 0 || h <= 0 || uint64_t(w) * uint64_t(h) > MAX_IMAGE_PIXELS) return false;
             stbi_uc* pixels = stbi_load_from_memory(bytes.data(), int(bytes.size()), &w, &h, &channels, 4);
             if (!pixels) return false;
             out.width = w;
             out.height = h;
-            out.rgba.assign(pixels, pixels + size_t(w) * h * 4);
+            out.rgba.assign(pixels, pixels + size_t(w) * size_t(h) * 4);
             stbi_image_free(pixels);
             return true;
         }
@@ -155,17 +162,20 @@ namespace Ogen::Assets {
     }
 
     bool ReadBytes(const std::string& path, std::vector<uint8_t>& out) {
+        out.clear();
         const std::string resolved = Resolve(path);
         if (resolved.empty()) return false;
         std::ifstream file(fs::path(resolved), std::ios::binary | std::ios::ate);
         if (!file) return false;
-        const std::streamsize size = file.tellg();
-        out.resize(size_t(std::max<std::streamsize>(size, 0)));
-        file.seekg(0);
-        if (!file.read(reinterpret_cast<char*>(out.data()), size)) return false;
+        const std::streamoff size = static_cast<std::streamoff>(file.tellg());
+        if (size < 0 || static_cast<uint64_t>(size) > MAX_ASSET_FILE_BYTES) return false;
+        std::vector<uint8_t> bytes(static_cast<size_t>(size));
+        if (!file.seekg(0, std::ios::beg)) return false;
+        if (size > 0 && !file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size))) return false;
+        out.swap(bytes);
         std::lock_guard<std::mutex> lock(S().mutex);
         ++S().stats.filesRead;
-        S().stats.bytesRead += uint64_t(size);
+        S().stats.bytesRead += static_cast<uint64_t>(size);
         return true;
     }
 

@@ -22,7 +22,8 @@
 // duplicate ids, and every component value on a scratch scene) before the open scene is touched: a
 // damaged file fails with an error and changes nothing. Scene JSON is bounded to 64 MiB,
 // 100,000 entities, 1,000,000 component instances, 16,384 materials and 128 nesting levels.
-// Unknown keys are ignored; missing keys keep the component defaults.
+// Unknown keys are ignored; missing keys keep the component defaults. Saving enforces the same
+// resource budgets, so a scene written by this build is always within the loader's limits.
 //
 // Not stored: C++ callbacks (Health::onDeath, Interactable::onInteract). UnsavedComponents() lists
 // the ones a scene holds, so a caller can warn before a save drops them; Save itself never refuses.

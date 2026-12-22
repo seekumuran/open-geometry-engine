@@ -147,6 +147,42 @@ TEST_CASE("SceneSerializer v2: a damaged component value or duplicate id changes
     CHECK(!SceneSerializer::FromJson(s, R"({"format":"ogen-scene","version":2,"entities":[{"id":"xyz"}]})", &error) && s.FindByName("Survivor"));
 }
 
+TEST_CASE("SceneSerializer: cyclic parent graphs are rejected without changing the open scene") {
+    Scene scene("Keep");
+    Entity survivor = scene.CreateEntity("Survivor");
+    survivor.Get<Transform>().position = glm::vec3(7, 8, 9);
+    const uint64_t survivorGuid = survivor.GetGuid();
+    std::string error;
+
+    const std::string twoNodeCycle = R"({"format":"ogen-scene","version":2,"entities":[
+        {"name":"A","parent":1},{"name":"B","parent":0}]})";
+    CHECK(!SceneSerializer::FromJson(scene, twoNodeCycle, &error));
+    CHECK(error.find("cycle") != std::string::npos);
+    CHECK(scene.EntityCount() == 1 && scene.FindByGuid(survivorGuid) == survivor);
+    CHECK(survivor.Get<Transform>().position == glm::vec3(7, 8, 9));
+
+    const std::string longerCycle = R"({"format":"ogen-scene","version":2,"entities":[
+        {"name":"A","parent":1},{"name":"B","parent":2},{"name":"C","parent":0}]})";
+    CHECK(!SceneSerializer::FromJson(scene, longerCycle, &error));
+    CHECK(error.find("cycle") != std::string::npos);
+    CHECK(scene.EntityCount() == 1 && scene.FindByGuid(survivorGuid) == survivor);
+}
+
+TEST_CASE("SceneSerializer: malformed parent indices are rejected") {
+    Scene scene("Keep");
+    Entity survivor = scene.CreateEntity("Survivor");
+    const uint64_t survivorGuid = survivor.GetGuid();
+    std::string error;
+
+    CHECK(!SceneSerializer::FromJson(scene,
+        R"({"format":"ogen-scene","version":2,"entities":[{"name":"A","parent":-2}]})", &error));
+    CHECK(!SceneSerializer::FromJson(scene,
+        R"({"format":"ogen-scene","version":2,"entities":[{"name":"A","parent":0.5}]})", &error));
+    CHECK(!SceneSerializer::FromJson(scene,
+        R"({"format":"ogen-scene","version":2,"entities":[{"name":"A","parent":"0"}]})", &error));
+    CHECK(scene.EntityCount() == 1 && scene.FindByGuid(survivorGuid) == survivor);
+}
+
 TEST_CASE("SceneSerializer: entity trees, component JSON and validation") {
     Scene s("Trees");
     FullScene(s);

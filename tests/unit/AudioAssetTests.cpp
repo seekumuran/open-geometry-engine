@@ -221,6 +221,18 @@ TEST_CASE("Assets: resolve through search paths, read bytes, async image decode"
     Assets::Shutdown();
 }
 
+TEST_CASE("Assets: failed reads clear output and empty files are safe") {
+    const auto dir = TempDir("read_bounds");
+    Assets::AddSearchPath(dir.string());
+    std::vector<uint8_t> bytes = { 1, 2, 3 };
+    CHECK(!Assets::ReadBytes("missing.bin", bytes));
+    CHECK(bytes.empty());
+
+    std::ofstream(dir / "empty.bin", std::ios::binary);
+    CHECK(Assets::ReadBytes("empty.bin", bytes));
+    CHECK(bytes.empty());
+}
+
 TEST_CASE("Assets: bilinear resize keeps constant images and corners") {
     Assets::Image in;
     in.width = in.height = 2;

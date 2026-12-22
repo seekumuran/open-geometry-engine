@@ -60,6 +60,7 @@ namespace Ogen::Assets {
         fs::path ExecutableDirectory() { return Platform::Paths::ExecutableDirectory(); }
 
         bool DecodeImage(const std::vector<uint8_t>& bytes, Image& out) {
+            out = {};
             if (bytes.empty() || bytes.size() > size_t(std::numeric_limits<int>::max())) return false;
             int w = 0, h = 0, channels = 0;
             if (!stbi_info_from_memory(bytes.data(), int(bytes.size()), &w, &h, &channels) ||

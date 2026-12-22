@@ -25,6 +25,7 @@
 #endif
 
 #include <cstdio>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -650,13 +651,14 @@ namespace Ogen::SceneSerializer {
     bool FromJson(Scene& scene, const std::string& text, std::string* error) {
         json root;
         if (!Guarded(error, "invalid scene (nothing was changed): ", [&] { root = ParseScene(text); })) return false;
+        const json& list = root["entities"];
+        std::vector<int> parents;
+        if (!Guarded(error, "invalid scene (nothing was changed): ", [&] { parents = ValidateParentGraph(list); })) return false;
         // Dry run every component and hierarchy operation on a scratch scene. This keeps
         // malformed parent graphs from reaching the live scene mutation phase.
         {
             Scene scratch("validate");
             if (!Guarded(error, "invalid scene (nothing was changed): ", [&] {
-                const json& list = root["entities"];
-                const std::vector<int> parents = ValidateParentGraph(list);
                 std::vector<Entity> entities;
                 entities.reserve(list.size());
                 for (const json& j : list) {
@@ -672,7 +674,6 @@ namespace Ogen::SceneSerializer {
         }
         RegisterMaterials(root);
         scene.Clear();
-        const json& list = root["entities"];
         std::vector<Entity> created;
         created.reserve(list.size());
         for (const json& j : list) {
@@ -681,10 +682,11 @@ namespace Ogen::SceneSerializer {
             ApplyEntity(e, j);
             created.push_back(e);
         }
-        const std::vector<int> parents = ValidateParentGraph(list);
         for (size_t i = 0; i < parents.size(); ++i) {
             if (parents[i] >= 0 && !created[i].SetParent(created[size_t(parents[i])], false)) {
-                if (error) *error = "invalid scene (nothing was changed): could not apply validated parent relationship";
+                // The same operations succeeded on the scratch scene; reaching this branch
+                // indicates an internal invariant failure rather than malformed user input.
+                if (error) *error = "scene load failed while applying a validated parent relationship";
                 return false;
             }
         }

@@ -13,6 +13,7 @@
 #include "Ogen/World/Terrain.h"
 
 #include <cmath>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -233,6 +234,18 @@ TEST_CASE("SceneSerializer: component instance budget is enforced") {
     CHECK(!SceneSerializer::FromJson(scene, document, &error));
     CHECK(error.find("components") != std::string::npos);
     CHECK(scene.EntityCount() == 1 && scene.FindByGuid(survivorGuid) == survivor);
+}
+
+TEST_CASE("SceneSerializer: writer rejects non-finite in-memory values") {
+    Scene scene("Invalid");
+    scene.CreateEntity("Bad").Add<Rigidbody>().mass = std::numeric_limits<float>::infinity();
+    bool rejected = false;
+    try {
+        (void)SceneSerializer::ToJson(scene, false);
+    } catch (const std::exception&) {
+        rejected = true;
+    }
+    CHECK(rejected);
 }
 
 TEST_CASE("SceneSerializer: numeric values must be finite and fit their destination types") {

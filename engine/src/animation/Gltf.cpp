@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 namespace Ogen::Animation {
     namespace {
@@ -178,12 +179,18 @@ namespace Ogen::Animation {
         }
 
         bool DecodeImage(Context& c, const std::vector<uint8_t>& bytes, Image& out) {
+            constexpr uint64_t MAX_IMAGE_PIXELS = 16u * 1024u * 1024u;
+            if (bytes.empty() || bytes.size() > size_t(std::numeric_limits<int>::max()))
+                return Fail(c, "image data exceeds the supported size");
             int w = 0, h = 0, n = 0;
+            if (!stbi_info_from_memory(bytes.data(), int(bytes.size()), &w, &h, &n) ||
+                w <= 0 || h <= 0 || uint64_t(w) * uint64_t(h) > MAX_IMAGE_PIXELS)
+                return Fail(c, "image dimensions are invalid or exceed the supported pixel limit");
             stbi_uc* pixels = stbi_load_from_memory(bytes.data(), int(bytes.size()), &w, &h, &n, 4);
             if (!pixels) return Fail(c, "image decode failed");
             out.width = w;
             out.height = h;
-            out.rgba.assign(pixels, pixels + size_t(w) * h * 4);
+            out.rgba.assign(pixels, pixels + size_t(w) * size_t(h) * 4);
             stbi_image_free(pixels);
             return true;
         }

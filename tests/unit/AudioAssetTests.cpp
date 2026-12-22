@@ -233,6 +233,23 @@ TEST_CASE("Assets: failed reads clear output and empty files are safe") {
     CHECK(bytes.empty());
 }
 
+TEST_CASE("Assets: image APIs reject invalid dimensions and undersized buffers") {
+    Assets::Image invalid;
+    invalid.width = 2;
+    invalid.height = 2;
+    invalid.rgba = { 1, 2, 3, 4 };
+    CHECK(!Assets::WritePng((TempDir("invalid_image") / "bad.png").string(), invalid));
+
+    Assets::Image resized;
+    Assets::ResizeImage(invalid, 4, 4, resized);
+    CHECK(resized.width == 0 && resized.height == 0 && resized.rgba.empty());
+    Assets::Image valid;
+    valid.width = valid.height = 1;
+    valid.rgba = { 1, 2, 3, 4 };
+    Assets::ResizeImage(valid, -1, 4, resized);
+    CHECK(resized.width == 0 && resized.height == 0 && resized.rgba.empty());
+}
+
 TEST_CASE("Assets: bilinear resize keeps constant images and corners") {
     Assets::Image in;
     in.width = in.height = 2;

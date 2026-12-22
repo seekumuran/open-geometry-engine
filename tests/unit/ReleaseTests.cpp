@@ -147,6 +147,52 @@ TEST_CASE("SceneSerializer v2: a damaged component value or duplicate id changes
     CHECK(!SceneSerializer::FromJson(s, R"({"format":"ogen-scene","version":2,"entities":[{"id":"xyz"}]})", &error) && s.FindByName("Survivor"));
 }
 
+TEST_CASE("SceneSerializer: scene resource budgets reject oversized and deeply nested JSON") {
+    Scene scene("Keep");
+    Entity survivor = scene.CreateEntity("Survivor");
+    const uint64_t survivorGuid = survivor.GetGuid();
+    std::string error;
+
+    const std::string oversized(SceneSerializer::MAX_SCENE_JSON_BYTES + 1, ' ');
+    CHECK(!SceneSerializer::FromJson(scene, oversized, &error));
+    CHECK(error.find("maximum size") != std::string::npos);
+    CHECK(scene.EntityCount() == 1 && scene.FindByGuid(survivorGuid) == survivor);
+
+    std::string deeplyNested = "{";
+    deeplyNested.append(SceneSerializer::MAX_SCENE_JSON_DEPTH, '[');
+    deeplyNested.append(SceneSerializer::MAX_SCENE_JSON_DEPTH, ']');
+    deeplyNested += "}";
+    CHECK(!SceneSerializer::FromJson(scene, deeplyNested, &error));
+    CHECK(error.find("nesting") != std::string::npos);
+    CHECK(scene.EntityCount() == 1 && scene.FindByGuid(survivorGuid) == survivor);
+}
+
+TEST_CASE("SceneSerializer: entity and material budgets are enforced before scene mutation") {
+    Scene scene("Keep");
+    Entity survivor = scene.CreateEntity("Survivor");
+    const uint64_t survivorGuid = survivor.GetGuid();
+    std::string entities = R"({"format":"ogen-scene","version":2,"entities":[)";
+    for (size_t i = 0; i <= SceneSerializer::MAX_SCENE_ENTITIES; ++i) {
+        if (i) entities += ',';
+        entities += R"({"name":"E"})";
+    }
+    entities += "]}";
+    std::string error;
+    CHECK(!SceneSerializer::FromJson(scene, entities, &error));
+    CHECK(error.find("entities") != std::string::npos);
+    CHECK(scene.EntityCount() == 1 && scene.FindByGuid(survivorGuid) == survivor);
+
+    std::string materials = R"({"format":"ogen-scene","version":2,"entities":[],"materials":{)";
+    for (size_t i = 0; i <= SceneSerializer::MAX_SCENE_MATERIALS; ++i) {
+        if (i) materials += ',';
+        materials += R"("M)" + std::to_string(i) + R"(": {})";
+    }
+    materials += "}}";
+    CHECK(!SceneSerializer::FromJson(scene, materials, &error));
+    CHECK(error.find("materials") != std::string::npos);
+    CHECK(scene.EntityCount() == 1 && scene.FindByGuid(survivorGuid) == survivor);
+}
+
 TEST_CASE("SceneSerializer: cyclic parent graphs are rejected without changing the open scene") {
     Scene scene("Keep");
     Entity survivor = scene.CreateEntity("Survivor");

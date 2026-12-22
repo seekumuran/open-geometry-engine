@@ -636,6 +636,16 @@ namespace Ogen::SceneSerializer {
             return parents;
         }
 
+        void ValidateFiniteNumbers(const json& value) {
+            if (value.is_number_float() && !std::isfinite(value.get<double>()))
+                throw std::runtime_error("scene contains a non-finite numeric value");
+            if (value.is_array()) {
+                for (const json& child : value) ValidateFiniteNumbers(child);
+            } else if (value.is_object()) {
+                for (auto it = value.begin(); it != value.end(); ++it) ValidateFiniteNumbers(it.value());
+            }
+        }
+
         void ValidateJsonNesting(const std::string& text) {
             size_t depth = 0;
             bool inString = false;
@@ -728,6 +738,7 @@ namespace Ogen::SceneSerializer {
             throw std::runtime_error("scene contains more than " + std::to_string(MAX_SCENE_MATERIALS) + " materials");
         root["entities"] = std::move(list);
         root["materials"] = MaterialsJson(materials);
+        ValidateFiniteNumbers(root);
         std::string output = pretty ? root.dump(2) : root.dump();
         if (output.size() > MAX_SCENE_JSON_BYTES)
             throw std::runtime_error("scene JSON exceeds the maximum size of " + std::to_string(MAX_SCENE_JSON_BYTES) + " bytes");

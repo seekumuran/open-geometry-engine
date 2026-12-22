@@ -181,21 +181,29 @@ namespace Ogen::Assets {
     }
 
     bool LoadImageFile(const std::string& path, Image& out) {
+        out = {};
         std::vector<uint8_t> bytes;
         return ReadBytes(path, bytes) && DecodeImage(bytes, out);
     }
 
     bool WritePng(const std::string& path, const Image& image) {
+        if (image.width <= 0 || image.height <= 0 ||
+            uint64_t(image.width) * uint64_t(image.height) > MAX_IMAGE_PIXELS ||
+            image.rgba.size() < size_t(image.width) * size_t(image.height) * 4) return false;
         std::error_code ec;
         fs::create_directories(fs::path(path).parent_path(), ec);
         return stbi_write_png(path.c_str(), image.width, image.height, 4, image.rgba.data(), image.width * 4) != 0;
     }
 
     void ResizeImage(const Image& in, int width, int height, Image& out) {
+        out = {};
+        if (width <= 0 || height <= 0 || uint64_t(width) * uint64_t(height) > MAX_IMAGE_PIXELS ||
+            in.width <= 0 || in.height <= 0 ||
+            uint64_t(in.width) * uint64_t(in.height) > MAX_IMAGE_PIXELS ||
+            in.rgba.size() < size_t(in.width) * size_t(in.height) * 4) return;
         out.width = width;
         out.height = height;
-        out.rgba.assign(size_t(width) * height * 4, 0);
-        if (in.width <= 0 || in.height <= 0) return;
+        out.rgba.assign(size_t(width) * size_t(height) * 4, 0);
         for (int y = 0; y < height; ++y) {
             const float sy = std::clamp((y + 0.5f) * in.height / height - 0.5f, 0.0f, float(in.height - 1));
             const int y0 = int(sy), y1 = std::min(y0 + 1, in.height - 1);

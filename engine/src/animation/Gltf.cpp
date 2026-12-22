@@ -30,6 +30,9 @@ namespace Ogen::Animation {
     namespace {
         using json = nlohmann::json;
 
+        constexpr size_t MAX_GLTF_FILE_BYTES = 256u * 1024u * 1024u;
+        constexpr size_t MAX_GLTF_ACCESSOR_VALUES = 16u * 1024u * 1024u;
+
         struct Context {
             const json* doc = nullptr;
             std::vector<std::vector<uint8_t>> buffers;
@@ -150,22 +153,46 @@ namespace Ogen::Animation {
             out.count = a.value("count", 0);
             out.components = ComponentCount(a.value("type", std::string()));
             const bool normalized = a.value("normalized", false);
-            if (!size || !out.components || out.count < 0) return Fail(c, "invalid accessor");
-            const size_t values = size_t(out.count) * out.components;
-            if (asIntegers) out.u.assign(values, 0u); else out.f.assign(values, 0.0f);
-            if (!a.contains("bufferView")) return true;   // all zeros
+            if (!size || !out.components || out.count <= 0) return Fail(c, "invalid accessor");
+            if (size_t(out.count) > MAX_GLTF_ACCESSOR_VALUES / size_t(out.components))
+                return Fail(c, "accessor exceeds the supported element limit");
+            const size_t values = size_t(out.count) * size_t(out.components);
+            if (!a.contains("bufferView")) {
+                if (asIntegers) out.u.assign(values, 0u); else out.f.assign(values, 0.0f);
+                return true;   // all zeros
+            }
             const json& views = (*c.doc)["bufferViews"];
             const int viewIndex = a["bufferView"].get<int>();
             if (viewIndex < 0 || viewIndex >= int(views.size())) return Fail(c, "bufferView index out of range");
             const json& view = views[viewIndex];
             const int bufferIndex = view.value("buffer", 0);
             if (bufferIndex < 0 || bufferIndex >= int(c.buffers.size())) return Fail(c, "buffer index out of range");
-            const std::vector<uint8_t>& buffer = c.buffers[bufferIndex];
-            const size_t offset = size_t(view.value("byteOffset", 0)) + size_t(a.value("byteOffset", 0));
-            const size_t element = size_t(size) * out.components;
-            size_t stride = size_t(view.value("byteStride", 0));
-            if (stride == 0) stride = element;
-            if (out.count > 0 && offset + stride * size_t(out.count - 1) + element > buffer.size()) return Fail(c, "accessor exceeds its buffer");
+            if (!view.contains("byteLength")) return Fail(c, "bufferView is missing byteLength");
+            const int64_t viewOffsetRaw = view.value("byteOffset", int64_t(0));
+            const int64_t accessorOffsetRaw = a.value("byteOffset", int64_t(0));
+            const int64_t viewLengthRaw = view.value("byteLength", int64_t(-1));
+            const int64_t strideRaw = view.value("byteStride", int64_t(0));
+            if (viewOffsetRaw < 0 || accessorOffsetRaw < 0 || viewLengthRaw < 0 || strideRaw < 0)
+                return Fail(c, "bufferView contains a negative offset, length or stride");
+            const std::vector<uint8_t>& buffer = c.buffers[size_t(bufferIndex)];
+            const size_t viewOffset = size_t(viewOffsetRaw);
+            const size_t viewLength = size_t(viewLengthRaw);
+            if (viewOffset > buffer.size() || viewLength > buffer.size() - viewOffset)
+                return Fail(c, "bufferView exceeds its buffer");
+            if (size_t(accessorOffsetRaw) > viewLength) return Fail(c, "accessor offset exceeds its bufferView");
+            const size_t offset = viewOffset + size_t(accessorOffsetRaw);
+            const size_t element = size_t(size) * size_t(out.components);
+            const size_t stride = strideRaw == 0 ? element : size_t(strideRaw);
+            if (stride < element || (strideRaw != 0 && (stride < 4 || stride > 252 || stride % 4 != 0)))
+                return Fail(c, "invalid accessor byteStride");
+            const size_t viewEnd = viewOffset + viewLength;
+            if (offset > viewEnd || element > viewEnd - offset || offset % size_t(size) != 0 || stride % size_t(size) != 0)
+                return Fail(c, "accessor alignment or range is invalid");
+            const size_t steps = size_t(out.count - 1);
+            const size_t remaining = viewEnd - offset - element;
+            if (steps != 0 && stride > remaining / steps)
+                return Fail(c, "accessor exceeds its bufferView");
+            if (asIntegers) out.u.assign(values, 0u); else out.f.assign(values, 0.0f);
             // Matrix columns are padded to 4 bytes for 1- and 2-byte components (spec 3.6.2.4); MAT4 floats have none.
             for (int i = 0; i < out.count; ++i) {
                 const uint8_t* base = buffer.data() + offset + stride * size_t(i);
@@ -455,6 +482,10 @@ namespace Ogen::Animation {
 
     bool ParseGltf(const std::vector<uint8_t>& bytes, const std::string& baseDirectory, Model& out, std::string* error) {
         out = Model{};
+        if (bytes.empty() || bytes.size() > MAX_GLTF_FILE_BYTES) {
+            if (error) *error = "glTF file is empty or exceeds the 256 MiB limit";
+            return false;
+        }
         Context c;
         c.baseDirectory = baseDirectory;
         json doc;

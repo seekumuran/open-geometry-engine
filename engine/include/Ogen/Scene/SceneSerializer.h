@@ -20,8 +20,9 @@
 // Safety. Saving writes "<path>.tmp" and renames it over the target, so a failed save keeps the
 // previous file. Loading parses and validates the whole file (structure, versions, parent indices,
 // duplicate ids, and every component value on a scratch scene) before the open scene is touched: a
-// damaged file fails with an error and changes nothing. Unknown keys are ignored; missing keys keep
-// the component defaults.
+// damaged file fails with an error and changes nothing. Scene JSON is bounded to 64 MiB,
+// 100,000 entities, 1,000,000 component instances, 16,384 materials and 128 nesting levels.
+// Unknown keys are ignored; missing keys keep the component defaults.
 //
 // Not stored: C++ callbacks (Health::onDeath, Interactable::onInteract). UnsavedComponents() lists
 // the ones a scene holds, so a caller can warn before a save drops them; Save itself never refuses.
@@ -37,6 +38,14 @@ namespace Ogen {
 
     namespace SceneSerializer {
         inline constexpr int FORMAT_VERSION = 2;   // written by ToJson; FromJson reads 1..FORMAT_VERSION
+
+        // Resource budgets for untrusted scene documents. The byte limit is enforced before
+        // parsing; structural limits are checked before scene mutation.
+        inline constexpr size_t MAX_SCENE_JSON_BYTES = 64u * 1024u * 1024u;
+        inline constexpr size_t MAX_SCENE_ENTITIES = 100000u;
+        inline constexpr size_t MAX_SCENE_COMPONENTS = 1000000u;
+        inline constexpr size_t MAX_SCENE_MATERIALS = 16384u;
+        inline constexpr size_t MAX_SCENE_JSON_DEPTH = 128u;
 
         // ---- scene files
         std::string ToJson(Scene& scene, bool pretty = true);

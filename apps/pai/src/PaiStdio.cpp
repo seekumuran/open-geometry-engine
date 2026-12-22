@@ -3,6 +3,7 @@
 // (where the scene lives) and writes one response line each. stdout carries only responses: the
 // console log moves to stderr while PAI runs.
 #include "Pai.h"
+#include "PaiStdioLineReader.h"
 
 #include "Editor.h"
 #include "Ogen/Core/Log.h"
@@ -44,7 +45,18 @@ namespace Pai {
 
         void ReadLoop(Server* s) {
             std::string line;
-            while (s->running && std::getline(std::cin, line)) {
+            while (s->running) {
+                const Transport::LineReadStatus status =
+                    Transport::ReadBoundedLine(std::cin, line, s->limits.maxRequestBytes);
+                if (status == Transport::LineReadStatus::End || status == Transport::LineReadStatus::Error)
+                    break;
+                if (status == Transport::LineReadStatus::TooLarge) {
+                    const std::string response =
+                        std::string("{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"request larger than ") +
+                        std::to_string(s->limits.maxRequestBytes) + " bytes\"}}";
+                    WriteLine(*s, response);
+                    continue;
+                }
                 if (!line.empty() && line.back() == '\r') line.pop_back();
                 if (line.find_first_not_of(" \t") == std::string::npos) continue;
                 bool full = false;

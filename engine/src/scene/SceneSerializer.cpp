@@ -665,20 +665,33 @@ namespace Ogen::SceneSerializer {
         root["name"] = scene.Name();
         std::vector<Entity> entities;   // stable order: by entity id
         scene.Each<Transform>([&](Entity e, Transform&) { if (!scene.IsPendingDestroy(e)) entities.push_back(e); });
+        if (entities.size() > MAX_SCENE_ENTITIES)
+            throw std::runtime_error("scene contains more than " + std::to_string(MAX_SCENE_ENTITIES) + " entities");
         std::sort(entities.begin(), entities.end(), [](const Entity& a, const Entity& b) { return a.Id() < b.Id(); });
         std::map<uint32_t, int> index;
         for (size_t i = 0; i < entities.size(); ++i) index[entities[i].Id()] = int(i);
         std::set<std::string> materials;
         json list = json::array();
+        size_t componentCount = 0;
         for (Entity e : entities) {
             json j = EntityJson(e, &materials);
+            for (auto it = j.begin(); it != j.end(); ++it) {
+                if (FindCodec(it.key()) && ++componentCount > MAX_SCENE_COMPONENTS)
+                    throw std::runtime_error("scene contains more than " + std::to_string(MAX_SCENE_COMPONENTS) + " components");
+            }
             const Entity parent = e.GetParent();
             j["parent"] = parent && index.count(parent.Id()) ? index[parent.Id()] : -1;
             list.push_back(j);
         }
-        root["entities"] = list;
+        if (materials.size() > MAX_SCENE_MATERIALS)
+            throw std::runtime_error("scene contains more than " + std::to_string(MAX_SCENE_MATERIALS) + " materials");
+        root["entities"] = std::move(list);
         root["materials"] = MaterialsJson(materials);
-        return pretty ? root.dump(2) : root.dump();
+        std::string output = pretty ? root.dump(2) : root.dump();
+        if (output.size() > MAX_SCENE_JSON_BYTES)
+            throw std::runtime_error("scene JSON exceeds the maximum size of " + std::to_string(MAX_SCENE_JSON_BYTES) + " bytes");
+        ValidateJsonNesting(output);
+        return output;
     }
 
     // Two-phase: the whole file is parsed and validated first; the scene is cleared and rebuilt only
@@ -860,13 +873,20 @@ namespace Ogen::SceneSerializer {
     bool Save(Scene& scene, const std::string& path) {
         namespace fs = std::filesystem;
         std::error_code ec;
+        std::string document;
+        try {
+            document = ToJson(scene);
+        } catch (const std::exception& e) {
+            Log::Error() << "SceneSerializer: refusing to save invalid or oversized scene: " << e.what();
+            return false;
+        }
         const fs::path target(path);
         if (target.has_parent_path()) fs::create_directories(target.parent_path(), ec);
         const fs::path temp = fs::path(path + ".tmp");
         {
             std::ofstream file(temp, std::ios::binary | std::ios::trunc);
             if (!file) { Log::Error() << "SceneSerializer: cannot write " << temp.string(); return false; }
-            file << ToJson(scene);
+            file.write(document.data(), static_cast<std::streamsize>(document.size()));
             file.flush();
             if (!file) { file.close(); fs::remove(temp, ec); Log::Error() << "SceneSerializer: write failed for " << temp.string(); return false; }
         }

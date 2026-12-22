@@ -193,6 +193,19 @@ TEST_CASE("SceneSerializer: entity and material budgets are enforced before scen
     CHECK(scene.EntityCount() == 1 && scene.FindByGuid(survivorGuid) == survivor);
 }
 
+TEST_CASE("SceneSerializer: writer rejects scenes beyond the entity budget") {
+    Scene scene("Oversized");
+    for (size_t i = 0; i <= SceneSerializer::MAX_SCENE_ENTITIES; ++i)
+        scene.CreateEntity("E");
+    bool rejected = false;
+    try {
+        (void)SceneSerializer::ToJson(scene, false);
+    } catch (const std::exception&) {
+        rejected = true;
+    }
+    CHECK(rejected);
+}
+
 TEST_CASE("SceneSerializer: component instance budget is enforced") {
     Scene scene("Keep");
     Entity survivor = scene.CreateEntity("Survivor");

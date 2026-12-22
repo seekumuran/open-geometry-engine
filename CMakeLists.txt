@@ -540,6 +540,7 @@ file(GLOB OGEN_UNIT_TEST_SOURCES CONFIGURE_DEPENDS ${OGEN_ROOT}/tests/unit/*.cpp
 add_executable(OgenUnitTests ${OGEN_UNIT_TEST_SOURCES})
 # White-box access to engine-private headers (e.g. presentation backend interfaces for recording fakes).
 target_include_directories(OgenUnitTests PRIVATE ${OGEN_ROOT}/engine/src)
+target_include_directories(OgenUnitTests PRIVATE ${OGEN_ROOT}/apps/pai/src)   # PAI transport implementation header under test
 ogen_executable(OgenUnitTests)
 target_link_libraries(OgenUnitTests PRIVATE OgenShowcase OgenCad)   # demo kinematics / solvers (examples/), CAD
 target_include_directories(OgenUnitTests PRIVATE ${OGEN_ROOT}/examples)

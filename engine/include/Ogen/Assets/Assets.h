@@ -25,14 +25,14 @@ namespace Ogen::Assets {
     std::string Resolve(const std::string& path);             // existing file path, or "" if not found
     // Existing directory: absolute, or relative to the executable's folder, then the working directory.
     std::string ResolveDirectory(const std::string& path);
-    bool ReadBytes(const std::string& path, std::vector<uint8_t>& out);
+    bool ReadBytes(const std::string& path, std::vector<uint8_t>& out); // rejects files larger than 256 MiB
 
     struct Image {
         int width = 0;
         int height = 0;
         std::vector<uint8_t> rgba;   // 8-bit RGBA, top row first
     };
-    bool LoadImageFile(const std::string& path, Image& out);      // synchronous (PNG, JPG, TGA, BMP)
+    bool LoadImageFile(const std::string& path, Image& out);      // synchronous; rejects images above 16M pixels
     bool WritePng(const std::string& path, const Image& image);
     void ResizeImage(const Image& in, int width, int height, Image& out);   // bilinear
 

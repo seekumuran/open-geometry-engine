@@ -595,7 +595,31 @@ namespace Ogen::SceneSerializer {
             return parents;
         }
 
+        void ValidateJsonNesting(const std::string& text) {
+            size_t depth = 0;
+            bool inString = false;
+            bool escaped = false;
+            for (char c : text) {
+                if (inString) {
+                    if (escaped) escaped = false;
+                    else if (c == '\\\\') escaped = true;
+                    else if (c == '"') inString = false;
+                    continue;
+                }
+                if (c == '"') inString = true;
+                else if (c == '{' || c == '[') {
+                    if (++depth > MAX_SCENE_JSON_DEPTH)
+                        throw std::runtime_error("scene JSON nesting exceeds the maximum depth of " + std::to_string(MAX_SCENE_JSON_DEPTH));
+                } else if ((c == '}' || c == ']') && depth > 0) {
+                    --depth;
+                }
+            }
+        }
+
         json ParseScene(const std::string& text) {
+            if (text.size() > MAX_SCENE_JSON_BYTES)
+                throw std::runtime_error("scene JSON exceeds the maximum size of " + std::to_string(MAX_SCENE_JSON_BYTES) + " bytes");
+            ValidateJsonNesting(text);
             json root = json::parse(text);
             const std::string format = root.is_object() ? root.value("format", std::string()) : std::string();
             if (!root.is_object() || (format != "ogen-scene" && format != "phisiks-scene") || !root.contains("entities") || !root["entities"].is_array())
@@ -604,14 +628,25 @@ namespace Ogen::SceneSerializer {
             if (version < 1 || version > FORMAT_VERSION)
                 throw std::runtime_error("unsupported ogen-scene version " + std::to_string(version) + " (this build reads 1.." + std::to_string(FORMAT_VERSION) + ")");
             const json& list = root["entities"];
+            if (list.size() > MAX_SCENE_ENTITIES)
+                throw std::runtime_error("scene contains more than " + std::to_string(MAX_SCENE_ENTITIES) + " entities");
+            size_t componentCount = 0;
             std::set<uint64_t> guids;
             for (const json& entity : list) {
                 CheckEntity(entity);
+                if (entity.is_object()) {
+                    for (auto it = entity.begin(); it != entity.end(); ++it) {
+                        if (FindCodec(it.key()) && ++componentCount > MAX_SCENE_COMPONENTS)
+                            throw std::runtime_error("scene contains more than " + std::to_string(MAX_SCENE_COMPONENTS) + " components");
+                    }
+                }
                 if (const uint64_t g = GuidFrom(entity); g && !guids.insert(g).second)
                     throw std::runtime_error("duplicate entity id " + GuidText(g));
             }
             ValidateParentGraph(list);
             if (root.contains("materials") && !root["materials"].is_object()) throw std::runtime_error("materials must be an object");
+            if (root.contains("materials") && root["materials"].size() > MAX_SCENE_MATERIALS)
+                throw std::runtime_error("scene contains more than " + std::to_string(MAX_SCENE_MATERIALS) + " materials");
             return root;
         }
 
@@ -848,10 +883,23 @@ namespace Ogen::SceneSerializer {
     bool Load(Scene& scene, const std::string& path, std::string* error) {
         std::ifstream file(path, std::ios::binary);
         if (!file) { if (error) *error = "cannot open " + path; return false; }
-        std::stringstream buffer;
-        buffer << file.rdbuf();
+        std::string text;
+        char chunk[8192];
+        while (file) {
+            file.read(chunk, sizeof(chunk));
+            const std::streamsize count = file.gcount();
+            if (count > 0) {
+                const size_t bytes = static_cast<size_t>(count);
+                if (bytes > MAX_SCENE_JSON_BYTES - text.size()) {
+                    if (error) *error = "scene file exceeds the maximum size of " + std::to_string(MAX_SCENE_JSON_BYTES) + " bytes";
+                    return false;
+                }
+                text.append(chunk, bytes);
+            }
+        }
+        if (file.bad()) { if (error) *error = "failed while reading " + path; return false; }
         std::string localError;
-        const bool ok = FromJson(scene, buffer.str(), &localError);
+        const bool ok = FromJson(scene, text, &localError);
         if (!ok) Log::Error() << "SceneSerializer: " << path << ": " << localError;
         else Log::Info() << "SceneSerializer: loaded " << path << " into '" << scene.Name() << "' (" << scene.EntityCount() << " entities)";
         if (error) *error = localError;

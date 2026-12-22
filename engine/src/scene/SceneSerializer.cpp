@@ -26,14 +26,17 @@
 
 #include <cstdio>
 #include <cstdint>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
 #include <sstream>
 #include <stdexcept>
+#include <type_traits>
 #include <unordered_map>
 
 namespace Ogen::SceneSerializer {
@@ -50,19 +53,50 @@ namespace Ogen::SceneSerializer {
         json V(const glm::ivec3& v) { return json::array({ v.x, v.y, v.z }); }
         json Q(const glm::quat& q) { return json::array({ q.w, q.x, q.y, q.z }); }   // w first
 
-        template<class T> void Get(const json& j, const char* key, T& out) { if (j.contains(key)) out = j.at(key).get<T>(); }
-        void Get(const json& j, const char* key, glm::vec2& out) { if (j.contains(key)) { const json& a = j.at(key); out = { a.at(0).get<float>(), a.at(1).get<float>() }; } }
-        void Get(const json& j, const char* key, glm::vec3& out) { if (j.contains(key)) { const json& a = j.at(key); out = { a.at(0).get<float>(), a.at(1).get<float>(), a.at(2).get<float>() }; } }
-        void Get(const json& j, const char* key, glm::vec4& out) { if (j.contains(key)) { const json& a = j.at(key); out = { a.at(0).get<float>(), a.at(1).get<float>(), a.at(2).get<float>(), a.at(3).get<float>() }; } }
-        void Get(const json& j, const char* key, glm::ivec2& out) { if (j.contains(key)) { const json& a = j.at(key); out = { a.at(0).get<int>(), a.at(1).get<int>() }; } }
-        void Get(const json& j, const char* key, glm::ivec3& out) { if (j.contains(key)) { const json& a = j.at(key); out = { a.at(0).get<int>(), a.at(1).get<int>(), a.at(2).get<int>() }; } }
-        void GetQ(const json& j, const char* key, glm::quat& out) { if (j.contains(key)) { const json& a = j.at(key); out = glm::quat(a.at(0).get<float>(), a.at(1).get<float>(), a.at(2).get<float>(), a.at(3).get<float>()); } }
-        template<class E> void GetEnum(const json& j, const char* key, E& out) { if (j.contains(key)) out = E(j.at(key).get<int>()); }
+        template<class T> T Number(const json& value) {
+            if (!value.is_number()) throw std::runtime_error("expected a number");
+            const long double number = value.get<long double>();
+            if (!std::isfinite(number)) throw std::runtime_error("number must be finite");
+            if constexpr (std::is_integral_v<T>) {
+                if (std::trunc(number) != number ||
+                    number < static_cast<long double>(std::numeric_limits<T>::lowest()) ||
+                    number > static_cast<long double>(std::numeric_limits<T>::max()))
+                    throw std::runtime_error("integer is outside the supported range");
+            } else {
+                if (number < -static_cast<long double>(std::numeric_limits<T>::max()) ||
+                    number > static_cast<long double>(std::numeric_limits<T>::max()))
+                    throw std::runtime_error("number is outside the supported range");
+            }
+            const T converted = static_cast<T>(number);
+            if constexpr (std::is_floating_point_v<T>) {
+                if (!std::isfinite(converted)) throw std::runtime_error("number is outside the supported range");
+            }
+            return converted;
+        }
+        template<class T> void Get(const json& j, const char* key, T& out) {
+            if (!j.contains(key)) return;
+            const json& value = j.at(key);
+            if constexpr (std::is_same_v<T, bool>) {
+                if (!value.is_boolean()) throw std::runtime_error("expected a boolean");
+                out = value.get<bool>();
+            } else if constexpr (std::is_arithmetic_v<T>) {
+                out = Number<T>(value);
+            } else {
+                out = value.get<T>();
+            }
+        }
+        void Get(const json& j, const char* key, glm::vec2& out) { if (j.contains(key)) { const json& a = j.at(key); out = { Number<float>(a.at(0)), Number<float>(a.at(1)) }; } }
+        void Get(const json& j, const char* key, glm::vec3& out) { if (j.contains(key)) { const json& a = j.at(key); out = { Number<float>(a.at(0)), Number<float>(a.at(1)), Number<float>(a.at(2)) }; } }
+        void Get(const json& j, const char* key, glm::vec4& out) { if (j.contains(key)) { const json& a = j.at(key); out = { Number<float>(a.at(0)), Number<float>(a.at(1)), Number<float>(a.at(2)), Number<float>(a.at(3)) }; } }
+        void Get(const json& j, const char* key, glm::ivec2& out) { if (j.contains(key)) { const json& a = j.at(key); out = { Number<int>(a.at(0)), Number<int>(a.at(1)) }; } }
+        void Get(const json& j, const char* key, glm::ivec3& out) { if (j.contains(key)) { const json& a = j.at(key); out = { Number<int>(a.at(0)), Number<int>(a.at(1)), Number<int>(a.at(2)) }; } }
+        void GetQ(const json& j, const char* key, glm::quat& out) { if (j.contains(key)) { const json& a = j.at(key); out = glm::quat(Number<float>(a.at(0)), Number<float>(a.at(1)), Number<float>(a.at(2)), Number<float>(a.at(3))); } }
+        template<class E> void GetEnum(const json& j, const char* key, E& out) { if (j.contains(key)) out = E(Number<int>(j.at(key))); }
         json Points(const std::vector<glm::vec3>& points) { json a = json::array(); for (const glm::vec3& p : points) a.push_back(V(p)); return a; }
         void GetPoints(const json& j, const char* key, std::vector<glm::vec3>& out) {
             if (!j.contains(key)) return;
             out.clear();
-            for (const json& v : j.at(key)) out.push_back({ v.at(0).get<float>(), v.at(1).get<float>(), v.at(2).get<float>() });
+            for (const json& v : j.at(key)) out.push_back({ Number<float>(v.at(0)), Number<float>(v.at(1)), Number<float>(v.at(2)) });
         }
 
         std::string GuidText(uint64_t guid) { char text[20]; std::snprintf(text, sizeof(text), "%016llx", static_cast<unsigned long long>(guid)); return text; }
@@ -147,9 +181,16 @@ namespace Ogen::SceneSerializer {
             Get(j, "localPosition", c.shape.localPosition); GetQ(j, "localRotation", c.shape.localRotation);
             if (j.contains("material")) PhysMaterialPatch(j.at("material"), c.shape.material);
             Get(j, "isTrigger", c.shape.isTrigger);
-            if (j.contains("layer")) c.layer = Layer(j.at("layer").get<int>());
+            if (j.contains("layer")) c.layer = Layer(Number<int>(j.at("layer")));
             GetPoints(j, "vertices", c.shape.vertices);
-            if (j.contains("indices")) c.shape.indices = j.at("indices").get<std::vector<uint32_t>>();
+            if (j.contains("indices")) {
+                const json& indices = j.at("indices");
+                if (!indices.is_array()) throw std::runtime_error("collider indices must be an array");
+                std::vector<uint32_t> parsed;
+                parsed.reserve(indices.size());
+                for (const json& index : indices) parsed.push_back(Number<uint32_t>(index));
+                c.shape.indices = std::move(parsed);
+            }
         }
 
         void Write(json& j, const Rigidbody& r) {
@@ -567,7 +608,7 @@ namespace Ogen::SceneSerializer {
                 const json& value = entity.at("parent");
                 if (!value.is_number_integer())
                     throw std::runtime_error("entity " + std::to_string(i) + " parent must be an integer index");
-                const int parent = value.get<int>();
+                const int parent = Number<int>(value);
                 if (parent < -1 || (parent >= 0 && (size_t(parent) >= list.size() || size_t(parent) == i)))
                     throw std::runtime_error("entity " + std::to_string(i) + " has an invalid parent index");
                 parents[i] = parent;
@@ -624,7 +665,7 @@ namespace Ogen::SceneSerializer {
             const std::string format = root.is_object() ? root.value("format", std::string()) : std::string();
             if (!root.is_object() || (format != "ogen-scene" && format != "phisiks-scene") || !root.contains("entities") || !root["entities"].is_array())
                 throw std::runtime_error("not an ogen-scene file");
-            const int version = !root.contains("version") ? 1 : root["version"].is_number_integer() ? root["version"].get<int>() : -1;   // no key: version 1
+            const int version = !root.contains("version") ? 1 : root["version"].is_number_integer() ? Number<int>(root["version"]) : -1;   // no key: version 1
             if (version < 1 || version > FORMAT_VERSION)
                 throw std::runtime_error("unsupported ogen-scene version " + std::to_string(version) + " (this build reads 1.." + std::to_string(FORMAT_VERSION) + ")");
             const json& list = root["entities"];

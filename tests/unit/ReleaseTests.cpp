@@ -235,6 +235,27 @@ TEST_CASE("SceneSerializer: component instance budget is enforced") {
     CHECK(scene.EntityCount() == 1 && scene.FindByGuid(survivorGuid) == survivor);
 }
 
+TEST_CASE("SceneSerializer: numeric values must be finite and fit their destination types") {
+    Scene scene("Keep");
+    Entity survivor = scene.CreateEntity("Survivor");
+    std::string error;
+
+    const std::string floatOverflow = R"({"format":"ogen-scene","version":2,"entities":[
+        {"name":"Bad","rigidbody":{"mass":1e100}}]})";
+    CHECK(!SceneSerializer::FromJson(scene, floatOverflow, &error));
+    CHECK(!scene.FindByName("Bad") && scene.FindByName("Survivor"));
+
+    const std::string integerOverflow = R"({"format":"ogen-scene","version":2,"entities":[
+        {"name":"Bad","collider":{"indices":[4294967296]}}]})";
+    CHECK(!SceneSerializer::FromJson(scene, integerOverflow, &error));
+    CHECK(!scene.FindByName("Bad") && scene.FindByName("Survivor"));
+
+    const std::string fractionalIndex = R"({"format":"ogen-scene","version":2,"entities":[
+        {"name":"Bad","collider":{"indices":[1.5]}}]})";
+    CHECK(!SceneSerializer::FromJson(scene, fractionalIndex, &error));
+    CHECK(!scene.FindByName("Bad") && scene.FindByName("Survivor"));
+}
+
 TEST_CASE("SceneSerializer: cyclic parent graphs are rejected without changing the open scene") {
     Scene scene("Keep");
     Entity survivor = scene.CreateEntity("Survivor");
